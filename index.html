@@ -175,6 +175,10 @@ nav.dock{left:64px}
 .vtag{background:rgba(255,255,255,.18);border-radius:6px;padding:1px 6px;font-size:12px;margin-left:4px;white-space:nowrap}
 .mtools .me{--c:#0ea5e9;margin-left:auto}
 .mtools .me+.me{margin-left:0}
+.car body{padding-bottom:0}.car .hero,.car .ptabs,.car .runbar,.car .kset,.car #miss,.car #mapMsg,.car .msch{display:none!important}
+.car .wrap{max-width:none}.car .sec{padding:6px 8px 0}.car #ts-map{padding-top:0}.car #map{height:calc(100vh - 70px);height:calc(100dvh - 70px);border-radius:12px}
+.car .mtools{margin:0 0 6px}.car .mtools button{min-height:50px;font-size:18px;padding:0 18px}
+.car .leaflet-popup-content{font-size:17px;line-height:1.45}.car .leaflet-control-zoom a{width:44px;height:44px;line-height:44px;font-size:24px}
 .medot{width:22px;height:22px;border-radius:50%;background:#0ea5e9;border:4px solid #fff;box-shadow:0 0 0 2px #0ea5e9,0 2px 8px rgba(0,0,0,.4)}
 .pop .pnts{display:flex;flex-wrap:wrap;gap:4px}
 .pop .pnts span{display:inline-flex;align-items:center;gap:2px;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:1px 2px 1px 8px;font-size:12px}
@@ -349,7 +353,7 @@ nav.dock{left:64px}
 <script>
 {
 // ===== 앱 버전: 고칠 때마다 올리기 =====
-const APP_VER='v43', APP_BUILT='2026-12-17 18:20';
+const APP_VER='v45', APP_BUILT='2026-12-17 23:40';
 const CITY='울산 북구 ', WD='일월화수목금토';
 // 행: [순번, 주소, 상세, 이름, [[품명,수량]], 비번, 메모, 신규, 지도검색어(선택), 대리점(다른 지점일 때), 지역(북구 아닐 때 예:'울산 중구')]   그룹 제목: '#제목'
 // ===== 날짜별 명단: 새 날짜는 맨 위에 추가 =====
@@ -518,9 +522,10 @@ function page1(){
   starts();renderRun();if(WX)drawWx();else loadWx();
 }
 // ===== 1페이지 탭 =====
-let ptab='sum';try{ptab=localStorage.getItem('milk2-ptab')||'sum'}catch(e){}
+const CAR=location.hash==='#car';if(CAR)document.documentElement.classList.add('car');addEventListener('hashchange',()=>location.reload());
+let ptab='sum';try{ptab=localStorage.getItem('milk2-ptab')||'sum'}catch(e){}if(CAR)ptab='map';
 if(!['sum','map','trip','stat'].includes(ptab))ptab='sum';
-function setTab(t){ptab=t;try{localStorage.setItem('milk2-ptab',t)}catch(e){}
+function setTab(t){if(CAR)t='map';ptab=t;try{if(!CAR)localStorage.setItem('milk2-ptab',t)}catch(e){}
   document.querySelectorAll('[data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===t));
   ['sum','map','trip','stat'].forEach(k=>$('ts-'+k).hidden=k!==t);
   if(t==='map')openMap();if(t==='trip')drawLog();if(t==='stat')drawStat()}
@@ -581,13 +586,17 @@ function openMap(){
     let tl=L.tileLayer('https://xdworld.vworld.kr/2d/Base/service/{z}/{x}/{y}.png',{maxZoom:18,maxNativeZoom:18,attribution:'© VWorld'}).addTo(LM),terr=0;
     tl.on('tileerror',()=>{if(++terr===6){LM.removeLayer(tl);L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{maxZoom:19,subdomains:'abc',attribution:'© OpenStreetMap France'}).addTo(LM)}});
     LG=L.layerGroup().addTo(LM);
+    LM.on('dragstart',()=>{meTouch=Date.now()});
     LM.on('click',e=>{if(!pick)return;geo[pick.g]=[e.latlng.lat,e.latlng.lng,'직접'];saveG();pick=null;$('pickbar').hidden=true;drawMap(false)})}
   $('kin').value=kkey;
   setTimeout(()=>{LM.invalidateSize();drawMap(true)},50);
   geoAll();
+  if(CAR&&!meOn)meStart();
 }
 // ===== 내 위치 (폰 GPS) =====
-let meOn=false,meW=null,meM=null,meC=null,meFirst=true;
+let meOn=false,meW=null,meM=null,meC=null,meFirst=true,meTouch=0;
+// 내 위치가 화면 가장자리로 가면 지도가 따라감. 손으로 지도를 움직이면 20초 동안은 안 따라감
+function meFollow(ll){if(!LM||Date.now()-meTouch<20000||(LM._popup&&LM.hasLayer(LM._popup)))return;const b=LM.getBounds().pad(-0.18);if(!b.contains(ll))LM.panTo(ll,{animate:true,duration:.6})}
 function meStart(){
   if(!navigator.geolocation){$('mapMsg').textContent='이 브라우저는 위치를 지원하지 않아';return}
   meOn=true;meFirst=true;drawMap(false);
@@ -596,7 +605,7 @@ function meStart(){
     if(!meM){meC=L.circle(ll,{radius:p.coords.accuracy,color:'#0ea5e9',weight:1,fillOpacity:.12,interactive:false}).addTo(LM);
       meM=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="medot"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:2000,interactive:false}).addTo(LM)}
     else{meM.setLatLng(ll);meC.setLatLng(ll).setRadius(p.coords.accuracy)}
-    if(meFirst){meFirst=false;LM.setView(ll,Math.max(LM.getZoom(),16))}
+    if(meFirst){meFirst=false;LM.setView(ll,Math.max(LM.getZoom(),16))}else meFollow(ll);
   },e=>{$('mapMsg').textContent=e.code===1?'위치 권한이 꺼져 있어. 브라우저 주소창 옆 ⓘ → 권한 → 위치 허용을 눌러줘':'내 위치를 못 잡았어 ('+e.message+')';meStop()},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 function meStop(){meOn=false;if(meW!==null)navigator.geolocation.clearWatch(meW);meW=null;if(meM){LM.removeLayer(meM);LM.removeLayer(meC);meM=meC=null}drawMap(false)}
@@ -925,7 +934,7 @@ document.addEventListener('click',e=>{
     else{const t=ds.mnq?ds.t:(($('mntx')||{}).value||'').trim();if(t)(notes[custKey(x)]=NL(x)).push({d:DATE,t})}
     saveN();drawMap(false);page1();setTimeout(()=>{MK[k]&&MK[k].openPopup()},0);return}
   const md=e.target.closest('[data-mapdone]');if(md){const k=md.dataset.mapdone;done[k]?delete done[k]:done[k]=Date.now();save();LM.closePopup();drawMap(false);page1();return}
-  if(e.target.id==='me'){if(!meOn)meStart();else if(meM)LM.setView(meM.getLatLng(),Math.max(LM.getZoom(),16));return}
+  if(e.target.id==='me'){if(!meOn)meStart();else if(meM){meTouch=0;LM.setView(meM.getLatLng(),Math.max(LM.getZoom(),16))}return}
   if(e.target.id==='meoff'){meStop();return}
   const mf=e.target.closest('[data-mf]');if(mf){mapF=mf.dataset.mf;drawMap(true);return}
   const pf=e.target.closest('[data-pickfor]');if(pf){const x=allList.find(y=>y.k===pf.dataset.pickfor);pick={g:gk(x)};LM&&LM.closePopup();
@@ -936,7 +945,7 @@ document.addEventListener('click',e=>{
 });
 function starts(){$('starts').innerHTML=ROUTES.map(r=>{const d=numDone(r.list);return `<button data-go="${r.id}" class="${d===r.list.length?'fin':''}"><span><b>${esc(r.name)}</b><small>${r.list.length}집 · 완료 ${d}</small></span><em>${d===r.list.length?'완료 ✓':d?'이어하기 →':'시작 →'}</em></button>`}).join('')}
 let page='1',d0=DAYS[0].date;try{{const seen=localStorage.getItem('milk2-newest');if(seen===d0)d0=localStorage.getItem('milk2-day')||d0;localStorage.setItem('milk2-newest',DAYS[0].date)}if(!DAYS.find(d=>d.date===d0))d0=DAYS[0].date}catch(e){}
-setDay(d0);try{page=localStorage.getItem(KEY+'-p')||'1'}catch(e){}
+setDay(d0);try{page=localStorage.getItem(KEY+'-p')||'1'}catch(e){}if(CAR)page='1';
 function side(){$('dates').innerHTML=DAYS.map(d=>{const t=new Date(d.date+'T00:00');return `<button data-day="${d.date}" class="${d.date===DATE?'on':''}"><small>${t.getMonth()+1}월</small><b>${t.getDate()}</b><small>${WD[t.getDay()]}</small></button>`}).join('')}
 function show(p){side();page=p;$('p1').hidden=p!=='1';$('p2').hidden=p!=='2';try{localStorage.setItem(KEY+'-p',p)}catch(e){}if(p==='1'){page1();setTab(ptab)}else render();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const dd=e.target.closest('button[data-day]');if(dd){setDay(dd.dataset.day);show('1');return}const g=e.target.closest('button[data-go]');if(g){cur=g.dataset.go;save();show('2')}});
